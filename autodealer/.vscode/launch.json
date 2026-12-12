@@ -1,0 +1,7 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {"name": "Автодилер — демо", "type": "debugpy", "request": "launch", "program": "${workspaceFolder}/demo.py", "console": "integratedTerminal"},
+    {"name": "Автодилер — Telegram", "type": "debugpy", "request": "launch", "program": "${workspaceFolder}/bot.py", "console": "integratedTerminal"}
+  ]
+}

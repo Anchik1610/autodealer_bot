@@ -13,7 +13,8 @@ from game import Dealer
 
 ROOT = Path(__file__).resolve().parent
 COMMANDS = {"start": "Мой салон", "market": "Авторынок", "garage": "Гараж",
-            "catalog": "Каталог машин", "top": "Рейтинг дилеров", "help": "Правила"}
+            "catalog": "Каталог машин", "top": "Рейтинг дилеров",
+            "quiz": "Викторина про машины", "fun": "Автомемы", "help": "Правила"}
 
 
 class TelegramError(Exception):
@@ -169,4 +170,5 @@ def main():
 
 
 if __name__ == "__main__":
+    main()
     main()

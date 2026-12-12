@@ -1,6 +1,6 @@
 """Игра в терминале без Telegram. Демосохранение хранится отдельно."""
 from pathlib import Path
-from game import Dealer
+from autodealer.game import Dealer
 
 
 def main():

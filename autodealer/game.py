@@ -31,6 +31,15 @@ UNLOCK = [0, 0, 0, 0, 2, 4, 6, 8, 10, 12, 0, 0, 2, 4, 6, 8]
 CATALOG = sorted(range(len(MODELS)), key=lambda i: MODELS[i][2])
 BUYERS = ["Алия", "Тимур", "Арман", "Дана", "Артём", "Айша", "Марат", "Никита"]
 HOME = ("🏠 В салон", "home")
+MEMES = [
+    (0, "Когда продавец говорит «сел и поехал», но не уточняет, на чём."),
+    (11, "Друг купил внедорожник. Теперь маршрут до дома строится через самую большую лужу."),
+    (10, "Парковку заняли все, кроме тебя. И тут маленькая машина окупает себя."),
+    (14, "Купил кабриолет. Прогноз погоды теперь открываешь чаще, чем сообщения."),
+    (15, "Покупатель: «А можно послушать мотор?»\nДилер: «Конечно. Только будет тихо»."),
+    (7, "Зашёл на рынок просто посмотреть. Теперь объясняешь, зачем гаражу третье место."),
+    (9, "Продавец: «Пробег маленький».\nВторой владелец: «Потому что я на ней до гаража ездил»."),
+]
 
 
 def money(n):
@@ -138,6 +147,7 @@ def home(p, note=""):
         text += "\n\nЗагляни на авторынок. Оставь часть денег на первый ремонт."
     rows = [[("🚘 Авторынок", "market"), ("🔑 Гараж", "garage")],
             [("Каталог", "catalog"), ("🏆 Топ-10", "top")],
+            [("🚗 Викторина", "quiz"), ("😄 Автомемы", "fun")],
             [("Следующий день", "day"), ("Как играть", "help")]]
     return ((note + "\n\n") if note else "") + text, rows
 
@@ -219,7 +229,8 @@ def act(p, action):
                 "После улучшения предложение меняется.\n3. Найди покупателя. Сравни предложение с расходами "
                 "и реши, стоит ли торговаться.\n4. Новый день бесплатно обновляет рынок и покупателей. "
                 "Машины остаются в гараже.\n\nКапитал — деньги, оценка машин и стоимость дополнительных мест. "
-                "Каждые две продажи открывают более дорогой класс вплоть до Porsche. Все суммы игровые.", [[HOME]])
+                "Каждые две продажи открывают более дорогой класс вплоть до Porsche. Все суммы игровые."
+                "\n\nВикторина — угадай пять машин по фото. Автомемы — шуточные карточки.", [[HOME]])
     if cmd == "market":
         return market(p)
     if cmd == "garage":
@@ -303,6 +314,62 @@ def act(p, action):
     return workshop(p, car)
 
 
+def new_quiz():
+    questions = []
+    for model in random.sample(range(len(MODELS)), 5):
+        other_models = [index for index in range(len(MODELS)) if index != model]
+        options = [model] + random.sample(other_models, 3)
+        random.shuffle(options)
+        questions.append({"model": model, "options": options, "answer": None})
+    return {"questions": questions, "step": 0, "score": 0}
+
+
+def quiz_screen(p, command, choice, show_photo):
+    if command == "quiz" or "quiz" not in p:
+        p["quiz"] = new_quiz()
+
+    quiz = p["quiz"]
+    questions = quiz["questions"]
+    question = questions[quiz["step"]]
+    if command == "quiz_next" and question["answer"] is not None and quiz["step"] + 1 < len(questions):
+        quiz["step"] += 1
+        question = questions[quiz["step"]]
+    elif command == "quiz_answer" and question["answer"] is None:
+        answer = next((model for model in question["options"] if str(model) == choice), None)
+        if answer is not None:
+            question["answer"] = answer
+            quiz["score"] += int(answer == question["model"])
+
+    model = question["model"]
+    name, year, _ = MODELS[model]
+    step = quiz["step"] + 1
+    header = f"🚗 Викторина · {step}/{len(questions)}"
+    if question["answer"] is None:
+        prompt = "Какая машина на фото?"
+        if not show_photo:
+            brand = name.split()[0]
+            prompt = f"Угадай модель. Марка — {brand}, тип — {TYPES[model].lower()}, год — {year}."
+        rows = [[(MODELS[index][0], f"quiz_answer:{index}")] for index in question["options"]]
+        return f"{header}\n\n{prompt}", rows + [[HOME]], str(model)
+
+    result = "✅ Верно!" if question["answer"] == model else "❌ Неверно."
+    text = f"{header}\n\n{result} Это {name}.\nПо каталогу — {TYPES[model].lower()}, {year} год."
+    if step == len(questions):
+        text += f"\n\nИтоговый счёт: {quiz['score']}/{len(questions)}"
+        rows = [[("Играть ещё", "quiz"), HOME]]
+    else:
+        rows = [[("Следующий вопрос", "quiz_next"), HOME]]
+    return text, rows, str(model)
+
+
+def fun_screen(p):
+    choices = [index for index in range(len(MEMES)) if index != p.get("last_meme")]
+    index = random.choice(choices)
+    p["last_meme"] = index
+    model, caption = MEMES[index]
+    return f"😄 Автомемы\n\n{caption}", [[("Ещё мем", "fun"), HOME]], str(model)
+
+
 class Dealer:
     def __init__(self, path=None):
         self.db = sqlite3.connect(path or Path(__file__).with_name("dealer.sqlite"))
@@ -310,10 +377,10 @@ class Dealer:
             id INTEGER PRIMARY KEY, uid TEXT UNIQUE, state TEXT, capital INTEGER)""")
 
     def handle(self, uid, command):
-        text, rows, _ = self.screen(uid, command)
+        text, rows, _ = self.screen(uid, command, show_photo=False)
         return text, rows
 
-    def screen(self, uid, command):
+    def screen(self, uid, command, *, show_photo=True):
         with self.db:
             self.db.execute("BEGIN IMMEDIATE")
             row = self.db.execute("SELECT id,state FROM dealers WHERE uid=?", (str(uid),)).fetchone()
@@ -342,6 +409,10 @@ class Dealer:
                 rows = [[HOME]]
             elif command == "stale":
                 text, rows = home(p, "Эта кнопка устарела. Вот текущий баланс.")
+            elif cmd in ("quiz", "quiz_answer", "quiz_next"):
+                text, rows, image = quiz_screen(p, cmd, key, show_photo)
+            elif cmd == "fun":
+                text, rows, image = fun_screen(p)
             else:
                 text, rows = act(p, command)
             p["revision"] += 1
